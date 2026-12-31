@@ -6,8 +6,7 @@ import WebKit
 class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     private var loadingOverlay: WKWebView?
-    private var progressObservation: NSKeyValueObservation?
-    private var overlayShownAt: Date?
+    private var loadingObservation: NSKeyValueObservation?
     private var overlayDismissed = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -51,35 +50,32 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         ])
         root.bringSubviewToFront(overlay)
         loadingOverlay = overlay
-        overlayShownAt = Date()
 
         if let publicFolder = Bundle.main.resourceURL?.appendingPathComponent("public", isDirectory: true) {
             let loadingFile = publicFolder.appendingPathComponent("loading.html")
             overlay.loadFileURL(loadingFile, allowingReadAccessTo: publicFolder)
         }
 
-        progressObservation = mainWebView.observe(\.estimatedProgress, options: [.new]) { [weak self] webView, _ in
-            guard let self, !self.overlayDismissed, webView.estimatedProgress >= 1.0 else { return }
-            let minimumWait: TimeInterval = 1.2
-            let elapsed = Date().timeIntervalSince(self.overlayShownAt ?? Date())
-            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, minimumWait - elapsed)) {
-                self.hideLoadingOverlay()
+        // Observe the initial value too, in case the page already finished.
+        loadingObservation = mainWebView.observe(\.isLoading, options: [.initial, .new]) { [weak self] webView, _ in
+            guard !webView.isLoading else { return }
+            DispatchQueue.main.async { [weak self, weak webView] in
+                guard let webView, !webView.isLoading else { return }
+                self?.hideLoadingOverlay()
             }
         }
-        if mainWebView.estimatedProgress >= 1.0 {
-            let elapsed = Date().timeIntervalSince(overlayShownAt ?? Date())
-            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, 1.2 - elapsed)) {
-                self.hideLoadingOverlay()
-            }
+
+        // A slow subresource must not block interaction with the page indefinitely.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.hideLoadingOverlay()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { self.hideLoadingOverlay() }
     }
 
     private func hideLoadingOverlay() {
         guard !overlayDismissed, let overlay = loadingOverlay else { return }
         overlayDismissed = true
-        progressObservation?.invalidate()
-        progressObservation = nil
+        loadingObservation?.invalidate()
+        loadingObservation = nil
         UIView.animate(withDuration: 0.35, animations: {
             overlay.alpha = 0
         }, completion: { _ in
@@ -94,7 +90,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationWillEnterForeground(_ application: UIApplication) {}
     func applicationDidBecomeActive(_ application: UIApplication) {}
     func applicationWillTerminate(_ application: UIApplication) {
-        progressObservation?.invalidate()
+        loadingObservation?.invalidate()
     }
 
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
