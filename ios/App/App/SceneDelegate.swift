@@ -40,17 +40,19 @@ private final class SafeAreaViewController: UIViewController {
         addChild(bridge)
         let content: UIView = bridge.view
         bridge.statusBarStyle = .lightContent
-        // The entire web viewport is inside the safe area, including fixed HTML elements.
         bridge.webView?.scrollView.contentInsetAdjustmentBehavior = .never
         content.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(content)
 
         let safeArea = view.safeAreaLayoutGuide
+        if #available(iOS 17.0, *) {
+            // Extend to the screen edge when the keyboard is hidden.
+            view.keyboardLayoutGuide.usesBottomSafeArea = false
+        }
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: safeArea.topAnchor),
             content.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
-            // With the keyboard hidden, this anchor is already at the safe area bottom.
             content.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         ])
         bridge.didMove(toParent: self)
