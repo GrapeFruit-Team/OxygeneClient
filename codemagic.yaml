@@ -9,20 +9,18 @@ workflows:
       node: 22
       xcode: latest
       vars:
-        APP_ID: com.grfruit.oxygene
+        APP_ID: com.grfruit.purplify
 
     scripts:
       - name: Install dependencies
         script: npm ci
 
-      - name: Add iOS platform if missing
-        script: |
-          if [ ! -d ios/App ]; then
-            npx cap add ios
-          fi
-
       - name: Sync Capacitor
-        script: npx cap sync ios
+        script: |
+          set -e
+          test -f ios/App/App/SceneDelegate.swift
+          npx cap sync ios
+          plutil -lint ios/App/App/Info.plist
 
       - name: Build iOS
         script: |
@@ -35,6 +33,18 @@ workflows:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Verify packaged iOS scene and launch screen
+        script: |
+          set -e
+          app=build/Build/Products/Release-iphoneos/App.app
+          plist="$app/Info.plist"
+          scene=UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$APP_ID"
+          test "$(plutil -extract "$scene.UISceneDelegateClassName" raw "$plist")" = "App.SceneDelegate"
+          test "$(plutil -extract "$scene.UISceneConfigurationName" raw "$plist")" = "Default Configuration"
+          test "$(plutil -extract UILaunchStoryboardName raw "$plist")" = "LaunchScreen"
+          test -s "$app/capacitor.config.json"
 
     artifacts:
       - build/**/Build/**/*.app
