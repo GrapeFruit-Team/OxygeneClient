@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 import Capacitor
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -10,7 +11,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let window = UIWindow(windowScene: windowScene)
         self.window = window
-        window.rootViewController = CAPBridgeViewController()
+        window.rootViewController = SafeAreaViewController()
         window.makeKeyAndVisible()
 
         // Capacitor delivers cold-start links once the bridge has loaded its plugins.
@@ -23,5 +24,35 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
+    }
+}
+
+private final class SafeAreaViewController: UIViewController {
+    private let bridge = CAPBridgeViewController()
+
+    override var childForStatusBarStyle: UIViewController? { bridge }
+    override var childForStatusBarHidden: UIViewController? { bridge }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(white: 13.0 / 255.0, alpha: 1)
+
+        addChild(bridge)
+        let content: UIView = bridge.view
+        bridge.statusBarStyle = .lightContent
+        // The entire web viewport is inside the safe area, including fixed HTML elements.
+        bridge.webView?.scrollView.contentInsetAdjustmentBehavior = .never
+        content.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(content)
+
+        let safeArea = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: safeArea.topAnchor),
+            content.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            // With the keyboard hidden, this anchor is already at the safe area bottom.
+            content.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        ])
+        bridge.didMove(toParent: self)
     }
 }
